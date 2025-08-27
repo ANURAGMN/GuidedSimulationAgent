@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Pendulum Guided Simulation Tutor</title>
+<style>
+:root {
+--creme-bg: #f8f6ff;
+--creme-card: #f3edfc;
+--creme-light: #f7ede2;
+--creme-dark: #e9dccb;
+--purple-main: #7c3aed;
+--purple-dark: #5b21b6;
+--purple-light: #ede9fe;
+--text-main: #2d1e2f;
+--text-muted: #826dad;
+--border-radius: 15px;
+}
+body {
+margin: 0;
+padding: 0;
+background: radial-gradient(circle at 40% 20%, #e6dcfc 0px, var(--creme-bg) 410px);
+font-family: 'Segoe UI', 'Inter', sans-serif;
+color: var(--text-main);
+}
+.wrapper {
+max-width: 700px;
+margin: 38px auto 38px auto;
+background: var(--creme-card);
+padding: 38px 30px 48px 30px;
+border-radius: var(--border-radius);
+box-shadow: 0 6px 28px rgba(124,58,237,0.11);
+display: flex;
+flex-direction: column;
+align-items: center;
+}
+h1 {
+font-size: 29px;
+color: var(--purple-main);
+margin-bottom: 15px;
+font-weight: 800;
+letter-spacing: 0.6px;
+}
+.agent-block {
+width: 100%;
+background: var(--purple-light);
+border-radius: var(--border-radius);
+padding: 17px 19px 12px 23px;
+margin-bottom: 12px;
+font-size: 16px;
+line-height: 1.68;
+color: var(--text-main);
+box-shadow: 0 1px 8px rgba(124,58,237,0.07);
+position: relative;
+border-left: 5px solid var(--purple-main);
+margin-top: 3px;
+}
+.agent1 { background: #efeafa; border-left: 5px solid #b884e3; }
+.agent2 { background: #e7e1f7; border-left: 5px solid #7c3aed; }
+.agent-label {
+position: absolute;
+top: -11px;
+left: 10px;
+background: #7c3aed;
+color: #fff;
+padding: 2px 9px 2px 9px;
+border-radius: 7px;
+font-size: 13px;
+font-weight: 600;
+letter-spacing: 0.5px;
+}
+.current-block { box-shadow: 0 0 0 3px #dcd5f7; }
+.demo-block {
+background: #f0f6ff;
+border: 2px solid #c4afe9;
+border-radius: var(--border-radius);
+padding: 19px 10px 18px 10px;
+margin: 20px 0 13px 0;
+text-align: center;
+box-shadow: 0 2px 16px rgba(124,58,237,0.05);
+position: relative;
+}
+.demo-controls {
+margin: 10px 0 5px 0;
+display: flex; justify-content: center; gap: 16px;
+}
+.demo-controls label {
+display: flex; flex-direction: column; color: var(--text-muted);font-weight: 500; align-items: flex-start; font-size:15px;}
+.demo-controls input {
+padding: 6px 9px;
+border-radius: 6px;
+border: 1.2px solid var(--purple-light);
+font-size: 15px;
+background: var(--creme-light);
+color: var(--text-main);
+width: 70px;
+}
+input.step-input {
+margin-top: 8px;
+width: 94%;
+border-radius: 7px;
+border: 1.7px solid var(--purple-light);
+padding: 9px 12px;
+font-size: 16px;
+background: var(--creme-bg);
+color: var(--text-main);
+margin-bottom: 5px;
+}
+button {
+padding: 12px 22px;
+font-size: 17px;
+background-color: var(--purple-main);
+color: white;
+border: none;
+border-radius: 8px;
+cursor: pointer;
+margin: 15px 0 0 0;
+font-weight: 700;
+transition: background 0.2s;
+letter-spacing:0.3px;
+box-shadow: 0 1px 8px rgba(124,58,237,0.07);
+}
+button:disabled {
+background: #cdbbfb;
+cursor: not-allowed;
+}
+button:hover:not(:disabled) {
+background-color: var(--purple-dark);
+}
+.step-ind {
+display: inline-block;
+background: #7c3aed;
+color: #fff;
+padding: 1px 10px;
+border-radius: 17px;
+font-size: 13px;
+margin-right: 8px;
+font-weight: 700;
+letter-spacing:0.3px;
+margin-bottom:4px;
+}
+#test-demo {
+margin-top: 25px;
+}
+#test-controls {
+display: flex;
+gap: 13px;
+justify-content: center;
+margin-top: 12px;
+}
+#test-controls label {
+display: flex;flex-direction: column;color: var(--text-muted);font-weight: 500;align-items: flex-start;}
+#test-controls input {
+padding: 6px 9px;
+border-radius: 6px;
+border: 1.2px solid var(--purple-light);
+font-size: 15px;
+background: var(--creme-light);
+color: var(--text-main);
+width: 66px;
+}
+@media (max-width: 750px){.wrapper{max-width:99vw;padding:5vw 1vw;} .demo-block canvas{width:97vw;}}
+</style>
+</head>
+<body>
+<div class="wrapper">
+  <h1>Pendulum Interactive Concepts</h1>
+  
+  <div id="guided-flow"></div>
+</div>
+
+<script>
+// State management - exact same as original
+let stepIdx = 0;
+let flowIdx = 0;
+let userConcepts = [];
+let agentText = [];
+let userPreds = ["", "", ""];
+let userObs = ["", "", ""];
+let pendingLLMID = null;
+
+function agentBlock(msg, agent, current=false) {
+  let div = document.createElement('div');
+  div.className = `agent-block agent${agent}${current?' current-block':''}`;
+  let label = document.createElement('span');
+  label.className = 'agent-label';
+  label.textContent = agent===1?'Concept Creator':'Simulation Agent';
+  div.appendChild(label);
+  let content = document.createElement('div');
+  content.innerHTML = msg;
+  div.appendChild(content);
+  return div;
+}
+
+function createPendulumSimulation(parent, params) {
+  let {length, gravity, amplitude} = params;
+  const canvas = document.createElement('canvas');
+  canvas.width = 400; canvas.height = 400;
+  canvas.style.background = '#ede9fe';
+  canvas.style.borderRadius = '12px';
+  canvas.style.marginTop = '9px';
+  const ctx = canvas.getContext('2d');
+  parent.appendChild(canvas);
+  let originX = 200, originY = 60;
+  const baseScale = 100, minLengthPx = 60, maxLengthPx = 300;
+  
+  function calculateVisualScale(l) {
+    let pixelLength = l * baseScale;
+    pixelLength = Math.max(minLengthPx, Math.min(maxLengthPx, pixelLength));
+    originX = canvas.width/2;
+    originY = pixelLength > 260 ? 30 : 60;
+    return pixelLength;
+  }
+  
+  let lengthMeters = length;
+  let lengthPixels = calculateVisualScale(lengthMeters);
+  let gravityVal = gravity;
+  let initialAngle = (amplitude * Math.PI) / 180;
+  let angle = initialAngle;
+  let aVel = 0, aAcc = 0;
+  const dt = 0.03;
+  let running = true;
+  
+  function drawPendulum() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.beginPath();
+    ctx.arc(originX, originY, 7, 0, 2 * Math.PI);
+    ctx.fillStyle = '#7c3aed';
+    ctx.fill();
+    aAcc = (-gravityVal / lengthMeters) * Math.sin(angle);
+    aVel += aAcc * dt;
+    aVel *= 0.998;
+    angle += aVel * dt;
+    if (Math.abs(aVel) < 0.00005 && Math.abs(Math.sin(angle)) > 0.999) aVel = 0;
+    const bobX = originX + lengthPixels * Math.sin(angle);
+    const bobY = originY + lengthPixels * Math.cos(angle);
+    ctx.beginPath(); ctx.moveTo(originX, originY); ctx.lineTo(bobX, bobY);
+    ctx.strokeStyle = "#7c3aed"; ctx.lineWidth = 3; ctx.stroke();
+    ctx.beginPath(); ctx.arc(bobX, bobY, 18, 0, 2*Math.PI);
+    ctx.fillStyle = "#ede9fe";
+    ctx.strokeStyle = "#7c3aed"; ctx.lineWidth = 2.5; ctx.fill(); ctx.stroke();
+  }
+  
+  function animate() {
+    if (!running) return;
+    drawPendulum();
+    requestAnimationFrame(animate);
+  }
+  animate();
+  
+  return {
+    setParams: function(p) {
+      lengthMeters = p.length;
+      gravityVal = p.gravity;
+      initialAngle = (p.amplitude*Math.PI)/180;
+      angle = initialAngle;
+      aVel = 0; aAcc = 0;
+      lengthPixels = calculateVisualScale(lengthMeters);
+      running = true;
+    },
+    getParams: function(){
+      return {length:lengthMeters, gravity:gravityVal, amplitude:Math.round(initialAngle*180/Math.PI)};
+    },
+    stop: function() { running = false; },
+    canvas
+  };
+}
+
+let guidedDiv = document.getElementById('guided-flow');
+
+// Start directly with AI on page load - exact same as original
+window.addEventListener('DOMContentLoaded', () => {
+  render();
+});
+
+async function render() {
+  guidedDiv.innerHTML = '';
+  
+  if (stepIdx === 0) {
+    let conceptBlock = agentBlock('Loading concepts from the AI tutor...',1,true);
+    guidedDiv.appendChild(conceptBlock);
+    
+    // Call Python backend instead of direct API
+    try {
+      const response = await fetch('/api/generate_concepts', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+      });
+      const data = await response.json();
+      
+      if (pendingLLMID!==null) return;
+      
+      userConcepts = data.concepts;
+      
+      guidedDiv.innerHTML='';
+      guidedDiv.appendChild(agentBlock(`<div style="font-size:17px;color:#5b21b6;font-weight:600;margin-bottom:2px;">Here are three key concepts you can explore:</div><ol style="margin-top:7px;margin-left:13px;"><li>${userConcepts[0]}</li><li>${userConcepts[1]}</li><li>${userConcepts[2]}</li></ol>`,1,true));
+      guidedDiv.appendChild(agentBlock(`<span class="step-ind">Step 1/3</span>Let's start with the first concept!`,2));
+      showNextBtn(()=>{stepIdx=1;flowIdx=0;render();});
+    } catch (error) {
+      console.error('Error generating concepts:', error);
+      conceptBlock.innerHTML = 'Error loading concepts. Please refresh the page.';
+    }
+    return;
+  }
+  
+  let currConcept = userConcepts[flowIdx];
+  let subStep = (stepIdx-1)%6;
+  let stepTypes = ['variables', 'action', 'prediction', 'execute', 'observe', 'insight'];
+  let stepType = stepTypes[subStep];
+  
+  let block = agentBlock('<span class="step-ind">Step '+(flowIdx+1)+'/3</span>Loading ...',2,true);
+  guidedDiv.appendChild(block);
+  
+  try {
+    const response = await fetch('/api/get_step_response', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        step_type: stepType,
+        concept: currConcept,
+        flow_idx: flowIdx,
+        prediction: userPreds[flowIdx] || "",
+        observation: userObs[flowIdx] || ""
+      })
+    });
+    
+    const data = await response.json();
+    
+    if (pendingLLMID!==null) return;
+    
+    block.innerHTML = `<span class="step-ind">Step ${flowIdx+1}/3</span>` + data.response;
+    
+    if (stepType === 'prediction') {
+      let inp = document.createElement('input');
+      inp.className = 'step-input'; 
+      inp.placeholder = 'Type your prediction...';
+      inp.autofocus = true;
+      block.appendChild(inp);
+      inp.onkeydown = function(e){if(e.key==='Enter') nextAgentNode(inp.value.trim());};
+      showNextBtn(()=>{nextAgentNode(inp.value.trim());});
+      return;
+    }
+    
+    if (stepType === 'observe') {
+      let inp = document.createElement('input');
+      inp.className = 'step-input'; 
+      inp.placeholder = 'Your observation...';
+      inp.autofocus = true;
+      block.appendChild(inp);
+      inp.onkeydown = function(e){if(e.key==='Enter') nextAgentNode(undefined, inp.value.trim());};
+      showNextBtn(()=>{nextAgentNode(undefined, inp.value.trim());});
+      return;
+    }
+    
+    if (stepType === 'execute' && data.params) {
+      let paramSet = data.params;
+      let demoBlock = document.createElement('div');
+      demoBlock.className = 'demo-block';
+      
+      let currIdx = 0;
+      let currParams = Object.assign({}, paramSet[0]);
+      let getPeriod = () => 2*Math.PI*Math.sqrt(currParams.length/currParams.gravity);
+      
+      let periodText = document.createElement('div');
+      periodText.style.fontSize = '15px';
+      periodText.style.color = '#5b21b6';
+      periodText.style.marginTop = '5px';
+      
+      function renderPeriod() {
+        periodText.innerHTML = `Period T ≈ <b>${getPeriod().toFixed(2)}</b> s`;
+      }
+      renderPeriod();
+      demoBlock.appendChild(periodText);
+      
+      let phold = document.createElement('div');
+      demoBlock.appendChild(phold);
+      let sim = createPendulumSimulation(phold, currParams);
+      
+      let controls = document.createElement('div');
+      controls.className = 'demo-controls';
+      controls.innerHTML = `
+        <label>Length (m)<input id="demo-length" type="number" min="0.1" step="0.05" value="${currParams.length}"/></label>
+        <label>Gravity (m/s²)<input id="demo-gravity" type="number" min="0.1" step="0.05" value="${currParams.gravity}"/></label>
+        <label>Amplitude (°)<input id="demo-ampl" type="number" min="1" max="90" step="1" value="${currParams.amplitude}"/></label>
+      `;
+      demoBlock.appendChild(controls);
+      
+      controls.querySelectorAll('input').forEach(inp=>{
+        inp.oninput = function(){
+          currParams.length = parseFloat(document.getElementById('demo-length').value);
+          currParams.gravity = parseFloat(document.getElementById('demo-gravity').value);
+          currParams.amplitude = parseFloat(document.getElementById('demo-ampl').value);
+          sim.setParams({...currParams});
+          renderPeriod();
+        };
+      });
+      
+      let nextDemoBtn = document.createElement('button');
+      nextDemoBtn.textContent = 'Try next setting';
+      nextDemoBtn.onclick = function() {
+        if (currIdx === 0 && paramSet.length>1) {
+          currIdx = 1;
+          currParams = Object.assign({}, paramSet[1]);
+          document.getElementById('demo-length').value = currParams.length;
+          document.getElementById('demo-gravity').value = currParams.gravity;
+          document.getElementById('demo-ampl').value = currParams.amplitude;
+          sim.setParams(currParams);
+          renderPeriod();
+          nextDemoBtn.textContent = 'Continue';
+        } else {
+          nextAgentNode();
+        }
+      };
+      demoBlock.appendChild(nextDemoBtn);
+      guidedDiv.appendChild(demoBlock);
+      scrollToBottom();
+      return;
+    }
+    
+    showNextBtn(nextAgentNode);
+    
+  } catch (error) {
+    console.error('Error getting step response:', error);
+    block.innerHTML = '<span class="step-ind">Error</span>Failed to load response. Please try again.';
+    showNextBtn(nextAgentNode);
+  }
+}
+
+function nextAgentNode(predictionInput, observationInput) {
+  let subStep = (stepIdx-1)%6;
+  
+  if (typeof predictionInput === "string" && predictionInput!==undefined) {
+    userPreds[flowIdx] = predictionInput;
+  }
+  if (typeof observationInput === "string" && observationInput!==undefined) {
+    userObs[flowIdx] = observationInput;
+  }
+  
+  if (subStep === 5) {
+    flowIdx++;
+    if (flowIdx >= 3) {
+      renderSummary();
+      return;
+    } else {
+      stepIdx = 1 + flowIdx*6;
+    }
+  } else {
+    stepIdx++;
+  }
+  render();
+}
+
+function renderSummary() {
+  guidedDiv.innerHTML = '';
+  let summaryBlock = `<b>Reflection & Summary:</b><br>Thanks for your predictions and observations! Here's a quick recap:<br>`;
+  for (let i=0; i<userConcepts.length; i++) {
+    summaryBlock += `<div style='margin-bottom:10px;'><b>Concept ${i+1}: ${userConcepts[i]}</b><br>Prediction: <span style='color:#5b21b6;font-weight:500'>${userPreds[i]||'—'}</span><br>Observation: <span style='color:#245;font-weight:500'>${userObs[i]||'—'}</span></div>`;
+  }
+  summaryBlock += `<div style='margin-top:12px;line-height:1.6'>Changing the length and gravity has a nonlinear, clear effect on swing period, while amplitude only matters for big angles. You tested and compared the results with your ideas—keep exploring and reflecting on why these patterns emerge!</div>`;
+  
+  guidedDiv.appendChild(agentBlock(summaryBlock,2,true));
+  
+  let testBlock = document.createElement('div');
+  testBlock.className = 'demo-block';
+  testBlock.innerHTML = '<b>Test and explore yourself!</b> Change values below.';
+  
+  let canDiv = document.createElement('div');
+  let initialParams = {length:1,gravity:9.81,amplitude:30};
+  let pendSim = createPendulumSimulation(canDiv, initialParams);
+  testBlock.appendChild(canDiv);
+  
+  let controls = document.createElement('div');
+  controls.id = 'test-controls';
+  controls.innerHTML = `<label>Length<br><input id="test-length" type="number" min="0.1" step="0.05" value="1"/></label>
+    <label>Gravity<br><input id="test-gravity" type="number" min="0.1" step="0.05" value="9.81"/></label>
+    <label>Amplitude<br><input id="test-ampl" type="number" min="1" max="90" step="1" value="30"/></label>`;
+  testBlock.appendChild(controls);
+  guidedDiv.appendChild(testBlock);
+  
+  controls.querySelectorAll('input').forEach(inp=>{
+    inp.oninput = function(){
+      let l = parseFloat(document.getElementById('test-length').value);
+      let g = parseFloat(document.getElementById('test-gravity').value);
+      let a = parseFloat(document.getElementById('test-ampl').value);
+      pendSim.setParams({length:l,gravity:g,amplitude:a});
+    };
+  });
+}
+
+function showNextBtn(cb) {
+  let btn = document.createElement('button');
+  btn.id = 'flow-next';
+  btn.textContent = 'Next';
+  btn.style.display = 'block';
+  btn.onclick = function(){cb&&cb();};
+  guidedDiv.appendChild(btn);
+  scrollToBottom();
+}
+
+function scrollToBottom() { 
+  setTimeout(()=>window.scrollTo({top:document.body.scrollHeight,left:0,behavior:'smooth'}),30); 
+}
+</script>
+</body>
+</html>
